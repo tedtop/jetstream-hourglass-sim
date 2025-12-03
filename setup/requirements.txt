@@ -1,0 +1,13 @@
+# Core dependencies
+numpy
+matplotlib
+h5py
+tqdm
+
+# JAX (CPU version by default)
+# For GPU support on Jetstream2, install with:
+# pip install -U "jax[cuda12]"
+jax
+jaxlib
+ipython
+numba
