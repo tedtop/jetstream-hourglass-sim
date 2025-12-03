@@ -21,15 +21,15 @@ def parse_arguments():
     parser.add_argument('--dt', type=float, default=0.005, help='Time step')
     
     # Particle radius and hourglass neck width
-    parser.add_argument('--radius', type=float, default=0.15, help='Particle radius')
+    parser.add_argument('--radius', type=float, default=0.1, help='Particle radius')
     parser.add_argument('--neck-width', type=float, default=1.5, help='Width of hourglass neck')
 
     # Physics parameters
-    parser.add_argument('--k', type=float, default=1000.0, help='Spring constant')
-    parser.add_argument('--gamma', type=float, default=100.0, help='Damping coefficient')
+    parser.add_argument('--k', type=float, default=800.0, help='Spring constant')
+    parser.add_argument('--gamma', type=float, default=65.0, help='Damping coefficient')
     parser.add_argument('--friction', type=float, default=0.5, help='Coefficient of friction')
-    parser.add_argument('--restitution', type=float, default=0.1, help='Coefficient of restitution')
-    parser.add_argument('--gravity', type=float, default=9.8, help='Gravitational acceleration')
+    parser.add_argument('--restitution', type=float, default=0.05, help='Coefficient of restitution')
+    parser.add_argument('--gravity', type=float, default=9.81, help='Gravitational acceleration')
     
     # Advanced features from Final Project
     parser.add_argument('--respawn', action='store_true', help='Respawn particles when they hit the bottom')
@@ -46,6 +46,13 @@ def parse_arguments():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     default_output_dir = os.path.join(os.path.dirname(script_dir), "output")
     parser.add_argument('--output-dir', type=str, default=default_output_dir, help='Directory to save outputs')
+    
+    # Backend selection
+    parser.add_argument('--backend', type=str, default='cpu', choices=['cpu', 'jax'], help='Simulation backend (cpu or jax)')
+    
+    # Data saving
+    parser.add_argument('--save-data', action='store_true', help='Save simulation data to HDF5')
+    parser.add_argument('--output-file', type=str, default=None, help='Specific output filename for HDF5 data')
 
     return parser.parse_args()
 
@@ -59,8 +66,16 @@ def run_simulation(args):
     
     ensure_output_dir(args.output_dir)
     
+    if args.backend == 'jax':
+        from HourglassSimulatorJax import HourglassSimulatorJax
+        SimulatorClass = HourglassSimulatorJax
+        print("Using JAX backend (GPU acceleration enabled if available)")
+    else:
+        SimulatorClass = HourglassSimulator
+        print("Using CPU backend (Numba)")
+
     # Create the simulator with the given parameters
-    simulator = HourglassSimulator(
+    simulator = SimulatorClass(
         N=args.particles,
         Lx=args.width,
         Ly=args.height,
@@ -76,14 +91,15 @@ def run_simulation(args):
         contact_model=args.contact_model
     )
 
-    # Create an hourglass shape
+    # Create an hourglass shape (handled in init for JAX, but safe to call for CPU)
     simulator.draw_hourglass()
 
     # Initialize particles
-    simulator.initialize_random_falling_particles()
+    simulator.initialize_lattice()
 
     # Print simulation info
     print(f"Simulation parameters:")
+    print(f"  Backend: {args.backend}")
     print(f"  Particles: {args.particles}")
     print(f"  Box: {args.width} x {args.height}")
     print(f"  Timestep: {args.dt}")
@@ -98,8 +114,9 @@ def run_simulation(args):
     print(f"  Contact Model: {args.contact_model}")
 
     if args.no_animation:
-        # Run without animation (for performance testing)
-        run_simulation_without_animation(simulator, args)
+        # Run without animation (for performance testing or data generation)
+        stats = run_simulation_without_animation(simulator, args)
+        return stats
     else:
         # Run with animation using the Visualizer class
         visualizer = HourglassVisualizer(simulator)
@@ -127,17 +144,56 @@ def run_simulation(args):
             plt.show()
         except Exception:
             pass
+            
+        return {}
 
 def run_simulation_without_animation(simulator, args):
     """Run the simulation without visualization for performance testing"""
     total_steps = args.frames * args.steps_per_frame
-    progress_interval = max(1, total_steps // 10)
+    # Update progress every 1% or every 100 steps, whichever is smaller, but at least every 1 step
+    progress_interval = max(1, min(total_steps // 100, 100))
 
     print(f"Running {total_steps} simulation steps without animation...")
+    
+    # Setup HDF5 saving if requested
+    h5_file = None
+    dset_x = None
+    dset_y = None
+    
+    if args.save_data:
+        import h5py
+        filename = args.output_file if args.output_file else f"simulation_{args.backend}_N{args.particles}.h5"
+        output_path = os.path.join(args.output_dir, filename)
+        print(f"Saving data to {output_path}")
+        
+        h5_file = h5py.File(output_path, 'w')
+        # Save metadata
+        h5_file.attrs['N'] = args.particles
+        h5_file.attrs['Lx'] = args.width
+        h5_file.attrs['Ly'] = args.height
+        h5_file.attrs['dt'] = args.dt
+        h5_file.attrs['radius'] = args.radius
+        h5_file.attrs['neck_width'] = args.neck_width
+        h5_file.attrs['backend'] = args.backend
+        
+        # Create datasets (saving every frame)
+        # We save every 'steps_per_frame' steps to keep file size manageable and match animation speed
+        num_frames = args.frames
+        dset_x = h5_file.create_dataset('x', (num_frames, args.particles), dtype='f4')
+        dset_y = h5_file.create_dataset('y', (num_frames, args.particles), dtype='f4')
+    
     start_time = time.time()
+    frame_idx = 0
 
     for step in range(total_steps):
         simulator.step()
+        
+        # Save data at frame intervals
+        if args.save_data and step % args.steps_per_frame == 0:
+            if frame_idx < args.frames:
+                dset_x[frame_idx] = simulator.x
+                dset_y[frame_idx] = simulator.y
+                frame_idx += 1
 
         # Print progress
         if step % progress_interval == 0 or step == total_steps - 1:
@@ -147,8 +203,20 @@ def run_simulation_without_animation(simulator, args):
                  f"elapsed: {elapsed:.1f}s")
 
     end_time = time.time()
-    print(f"\nSimulation completed in {end_time - start_time:.2f} seconds")
+    duration = end_time - start_time
+    print(f"\nSimulation completed in {duration:.2f} seconds")
     print(f"Final simulation time: {simulator.time:.2f}")
+    
+    if h5_file:
+        h5_file.close()
+        print("Data saved.")
+        
+    return {
+        "duration": duration,
+        "steps_per_second": total_steps / duration if duration > 0 else 0,
+        "particles": args.particles,
+        "backend": args.backend
+    }
 
 if __name__ == "__main__":
     args = parse_arguments()

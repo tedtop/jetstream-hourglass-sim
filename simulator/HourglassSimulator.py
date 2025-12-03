@@ -8,22 +8,22 @@ class HourglassSimulator:
     or Hertzian contact model for particle interactions.
     """
     def __init__(self,
-                 N=200,                  # Number of particles
-                 Lx=20.0,                # Box width
-                 Ly=20.0,                # Box height
-                 temperature=0.0,        # Initial temperature
-                 dt=0.005,               # Time step size
-                 gravity=5.0,            # Gravitational acceleration
-                 particle_radius=0.5,    # Radius of particles
-                 k=20.0,                 # Spring constant
-                 gamma=2.0,              # Damping coefficient
-                 contact_model="hertzian", # "hertzian" or "hooke"
-                 neck_width=3.0,         # Width of hourglass neck
-                 wall_width=0.5,         # Thickness of walls
-                 friction_coef=0.5,      # Friction coefficient
-                 restitution_coef=0.3,   # Coefficient of restitution
-                 snapshot_interval=10,   # Interval for taking snapshots
-                 respawn_particles=False # Whether to respawn particles
+                 N=200,                     # Number of particles
+                 Lx=20.0,                   # Box width
+                 Ly=20.0,                   # Box height
+                 temperature=0.0,           # Initial temperature
+                 dt=0.005,                  # Time step size
+                 gravity=5.0,               # Gravitational acceleration
+                 particle_radius=0.5,       # Radius of particles
+                 k=800.0,                   # Spring constant
+                 gamma=65.0,                # Damping coefficient
+                 contact_model="hertzian",  # "hertzian" or "hooke"
+                 neck_width=3.0,            # Width of hourglass neck
+                 wall_width=0.5,            # Thickness of walls
+                 friction_coef=0.5,         # Friction coefficient
+                 restitution_coef=0.05,     # Coefficient of restitution
+                 snapshot_interval=10,      # Interval for taking snapshots
+                 respawn_particles=False    # Whether to respawn particles
                 ):
 
         # Simulation parameters
@@ -88,10 +88,86 @@ class HourglassSimulator:
     ##############################
     ##### Particle Placement #####
     ##############################
+    def initialize_lattice(self):
+        """Initialize particles in a hexagonal lattice in the upper chamber"""
+        # Set proper radii
+        self.r = np.ones(self.N) * self.particle_radius
+        
+        # Lattice parameters
+        spacing = 2.1 * self.particle_radius # Slightly more than 2r to avoid overlap
+        
+        # Calculate available width in the top section
+        # We need to fit particles between the walls
+        # Top section is from y = Ly/2 to Ly
+        
+        # Let's place them starting from just above the neck
+        start_y = self.Ly / 2 + self.particle_radius * 2
+        
+        # Calculate max particles per row based on neck width (conservative)
+        # Actually, the walls slope out, so we can fit more as we go up.
+        # But for simplicity, let's fill a rectangular region in the top half
+        # or a region bounded by the walls.
+        
+        # Let's try to fill layer by layer from bottom up
+        count = 0
+        current_y = start_y
+        row_index = 0
+        
+        while count < self.N:
+            # Calculate available width at this height
+            # Wall equation: x = bottom_x + (y - bottom_y) * (top_x - bottom_x) / (top_y - bottom_y)
+            # Left wall
+            left_seg = self.left_wall_segments[0] # Top segment
+            y_frac = (current_y - left_seg['bottom_y']) / (left_seg['top_y'] - left_seg['bottom_y'])
+            left_x = left_seg['bottom_x'] + y_frac * (left_seg['top_x'] - left_seg['bottom_x']) + self.wall_width
+            
+            # Right wall
+            right_seg = self.right_wall_segments[0] # Top segment
+            right_x = right_seg['bottom_x'] + y_frac * (right_seg['top_x'] - right_seg['bottom_x']) - self.wall_width
+            
+            available_width = right_x - left_x
+            
+            if available_width < spacing:
+                current_y += spacing * 0.866 # sin(60) for hex packing
+                continue
+                
+            # Number of particles in this row
+            cols = int(available_width / spacing)
+            
+            # Center the row
+            row_width = (cols - 1) * spacing
+            start_x = left_x + (available_width - row_width) / 2
+            
+            # Offset every other row for hex packing
+            if row_index % 2 == 1:
+                start_x += spacing / 2
+                cols -= 1 # Fit one less if offset pushes out
+            
+            for i in range(cols):
+                if count < self.N:
+                    self.x[count] = start_x + i * spacing
+                    self.y[count] = current_y
+                    self.vx[count] = np.random.uniform(-0.01, 0.01) # Tiny random velocity to break symmetry
+                    self.vy[count] = 0.0
+                    count += 1
+            
+            current_y += spacing * 0.866 # Next row height
+            row_index += 1
+            
+            # Stop if we hit the top
+            if current_y > self.Ly - self.particle_radius:
+                print(f"Warning: Could only fit {count} particles in the container.")
+                break
+
+        # Initialize system
+        self.compute_acceleration()
+        self.compute_metrics()
+
+
     def place_particle_at_top(self, index):
         """
         Helper function to place a particle at the top of the hourglass
-        Used by both initialization and respawning
+        Used by both random initialization and respawning
         """
         # Get valid area for placement
         wall_width = self.wall_width

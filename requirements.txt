@@ -1,0 +1,6 @@
+numpy
+matplotlib
+jax[cuda12]
+tqdm
+h5py
+ffmpeg-python

@@ -48,7 +48,8 @@ class HourglassVisualizer:
         ax_sim.set_xlim(0, self.sim.Lx)
         ax_sim.set_ylim(0, self.sim.Ly)
         ax_sim.set_aspect('equal')
-        ax_sim.grid(True)
+        # ax_sim.grid(False, zorder=-1)
+        # ax_sim.set_axisbelow(True)
         ax_sim.set_title("Hourglass Simulator")
         ax_sim.set_xlabel("X position")
         ax_sim.set_ylabel("Y position")
@@ -99,7 +100,8 @@ class HourglassVisualizer:
                            radius=self.sim.r[i],
                            facecolor=(0.9, color_val * 0.8, 0.4),  # Sandy color
                            edgecolor='#996633',  # Brown edge
-                           alpha=0.9)
+                           alpha=0.9,
+                           zorder=10)
             ax_sim.add_patch(circle)
             circles.append(circle)
 
@@ -229,7 +231,7 @@ class HourglassVisualizer:
                     [segment['bottom_x'], segment['bottom_y']],
                     [segment['bottom_x'] + segment['width'], segment['bottom_y']],
                     [segment['top_x'] + segment['width'], segment['top_y']]
-                ], closed=True, fill=True, facecolor='gray', alpha=0.5, edgecolor='black', linewidth=1.5)
+                ], closed=True, fill=True, facecolor='gray', alpha=0.5, edgecolor='black', linewidth=1.5, zorder=10)
 
                 ax.add_patch(wall_polygon)
 
@@ -242,7 +244,7 @@ class HourglassVisualizer:
                     [segment['bottom_x'], segment['bottom_y']],
                     [segment['bottom_x'] - segment['width'], segment['bottom_y']],
                     [segment['top_x'] - segment['width'], segment['top_y']]
-                ], closed=True, fill=True, facecolor='gray', alpha=0.5, edgecolor='black', linewidth=1.5)
+                ], closed=True, fill=True, facecolor='gray', alpha=0.5, edgecolor='black', linewidth=1.5, zorder=10)
 
                 ax.add_patch(wall_polygon)
 
