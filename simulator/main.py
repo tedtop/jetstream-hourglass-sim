@@ -21,8 +21,8 @@ def parse_arguments():
     parser.add_argument('--dt', type=float, default=0.005, help='Time step')
     
     # Particle radius and hourglass neck width
-    parser.add_argument('--radius', type=float, default=0.1, help='Particle radius')
-    parser.add_argument('--neck-width', type=float, default=1.5, help='Width of hourglass neck')
+    parser.add_argument('--radius', type=float, default=0.04, help='Particle radius')
+    parser.add_argument('--neck-width', type=float, default=1.0, help='Width of hourglass neck')
 
     # Physics parameters
     parser.add_argument('--k', type=float, default=800.0, help='Spring constant')

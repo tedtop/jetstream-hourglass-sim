@@ -17,7 +17,7 @@ if [[ "$MODE" == "push" ]]; then
     # Sync setup and simulator directories
     # We exclude output_renders/ from push to avoid overwriting remote results with empty local ones
     # We exclude legacy/ to save bandwidth
-    rsync -avz --progress \
+    rsync -avz \
         --exclude '.venv' \
         --exclude '__pycache__' \
         --exclude '.git' \
